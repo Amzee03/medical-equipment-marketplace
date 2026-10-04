@@ -24,3 +24,26 @@ export async function fetchProductBySlug(slug: string): Promise<Product> {
   const res = await apiClient.get<{ data: Product }>(`/api/products/${encodeURIComponent(slug)}`);
   return res.data.data;
 }
+
+export type ProductAvailabilityResponse = {
+  available: boolean;
+  available_units_count: number;
+};
+
+// GET /api/products/{id}/availability?start_date=X&end_date=Y
+export async function fetchProductAvailability(
+  id: number,
+  startDate: string,
+  endDate: string
+): Promise<ProductAvailabilityResponse> {
+  const res = await apiClient.get<{ data: ProductAvailabilityResponse }>(
+    `/api/products/${id}/availability`,
+    {
+      params: {
+        start_date: startDate,
+        end_date: endDate,
+      },
+    }
+  );
+  return res.data.data;
+}
