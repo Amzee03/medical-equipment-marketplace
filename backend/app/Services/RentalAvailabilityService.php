@@ -45,7 +45,14 @@ class RentalAvailabilityService
     {
         $query = $this->getAvailableUnitsQuery($productId, $startDate, $endDate, $lock);
 
-        $availableUnitsCount = $query->count();
+        if ($lock) {
+            // PostgreSQL does not support aggregate functions (like COUNT) with FOR UPDATE.
+            // We must actually select the rows to lock them. Plucking IDs is lightweight.
+            $availableUnitsCount = $query->pluck('id')->count();
+        } else {
+            // If not locking, we can safely use aggregate COUNT for performance.
+            $availableUnitsCount = $query->count();
+        }
 
         return [
             'available' => $availableUnitsCount > 0,

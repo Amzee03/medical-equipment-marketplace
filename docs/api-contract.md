@@ -490,9 +490,111 @@
 
 ---
 
-## Checkout & Order (Tahap 7.4, 7.5)
+## Checkout & Order (Tahap 7.4)
 
-_TODO — akan diisi saat sub-tahap terkait tiba._
+### GET `/api/addresses`
+**Auth:** `auth:sanctum` (Bearer token wajib)
+**Response 200:**
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "label": "Rumah",
+      "recipient_name": "Budi",
+      "phone": "08123456789",
+      "full_address": "Jl. Kemerdekaan No 45",
+      "city": "Jakarta Pusat",
+      "province": "DKI Jakarta",
+      "postal_code": "10110",
+      "is_default": true,
+      "created_at": "2026-10-05T00:00:00.000000Z",
+      "updated_at": "2026-10-05T00:00:00.000000Z"
+    }
+  ]
+}
+```
+
+### POST `/api/addresses`
+**Auth:** `auth:sanctum`
+**Request body:**
+```json
+{
+  "label": "Rumah",
+  "recipient_name": "Budi",
+  "phone": "08123456789",
+  "full_address": "Jl. Kemerdekaan No 45",
+  "city": "Jakarta Pusat",
+  "province": "DKI Jakarta",
+  "postal_code": "10110",
+  "is_default": true
+}
+```
+**Response 201:**
+```json
+{
+  "message": "Alamat berhasil ditambahkan.",
+  "data": { "...AddressResource..." }
+}
+```
+
+### PATCH `/api/addresses/{id}`
+**Auth:** `auth:sanctum`
+**Request body:** sama dengan POST (`is_default` opsional boolean).
+**Response 200:**
+```json
+{
+  "message": "Alamat berhasil diperbarui.",
+  "data": { "...AddressResource..." }
+}
+```
+
+### DELETE `/api/addresses/{id}`
+**Auth:** `auth:sanctum`
+**Response 200:**
+```json
+{
+  "message": "Alamat berhasil dihapus."
+}
+```
+
+---
+
+### POST `/api/checkout`
+**Auth:** `auth:sanctum`
+**Request body:**
+```json
+{
+  "address_id": 1,
+  "shipping_method": "express",
+  "rental_agreement_accepted": true
+}
+```
+> **`shipping_method` opsi**: `owner_delivery`, `express`, `regular`, `pickup`.
+> **`rental_agreement_accepted`**: wajib `true` (boolean) jika di dalam keranjang terdapat item bertipe `rental`. Jika tidak ada, key ini boleh di-omit atau `false`.
+
+**Response 201 (Sukses):**
+```json
+{
+  "message": "Checkout berhasil.",
+  "payment": {
+    "id": 1,
+    "amount": 2500000,
+    "snap_token": "dummy_snap_token_1",
+    "redirect_url": "https://app.sandbox.midtrans.com/snap/v2/vtweb/dummy_snap_token_1"
+  },
+  "orders": [
+    { "...OrderResource..." }
+  ]
+}
+```
+
+**Response 422 (Error Validasi / Business Rule):**
+- `{"message": "Keranjang belanja kosong."}`
+- `{"message": "Persetujuan sewa wajib dicentang.", "errors": {"rental_agreement_accepted": ["Persetujuan sewa wajib dicentang."]}}`
+- `{"message": "Stok {Product Name} tidak mencukupi untuk pembelian."}`
+- `{"message": "Gagal mengalokasikan unit spesifik untuk {Product Name} (tidak mencukupi atau sudah dipesan orang lain)."}`
+- (Juga error default FormRequest untuk `address_id` tidak ada atau bukan milik user)
 
 ---
 

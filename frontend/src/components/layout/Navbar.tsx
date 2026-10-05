@@ -50,7 +50,7 @@ export const Navbar = () => {
                 <Icon name="Search" size="sm" variant="inherit" />
               </div>
             </div>
-            <Link href="/cart" className="p-2 hover:bg-white/10 rounded-full transition-colors relative">
+            <Link href="/keranjang" className="p-2 hover:bg-white/10 rounded-full transition-colors relative">
               <Icon name="ShoppingCart" size="md" variant="white" />
             </Link>
             <Link href="/login" className="p-2 hover:bg-white/10 rounded-full transition-colors">
@@ -112,7 +112,7 @@ export const Navbar = () => {
               </div>
             </div>
             <div className="flex space-x-2">
-              <Link href="/cart" className="flex-1" onClick={toggleMobileMenu}>
+              <Link href="/keranjang" className="flex-1" onClick={toggleMobileMenu}>
                 <Button variant="outline" className="w-full justify-center bg-white/5 border-white/20 text-white hover:bg-white/10">
                   <Icon name="ShoppingCart" size="sm" variant="inherit" className="mr-2" /> Keranjang
                 </Button>

@@ -126,3 +126,12 @@
 - Jika user belum login saat Add to Cart, langsung redirect ke halaman `/login`.
 - Icon untuk notifikasi menyesuaikan update v3 dari lucide-react (seperti `CircleCheck`, `CircleAlert`, dll).
 **File/struktur utama:** `docs/api-contract.md` (Cart APIs), `src/lib/api/cart.ts`, `src/hooks/{useCart.ts,useProductAvailability.ts}`, `src/app/(storefront)/produk/[slug]/page.tsx`.
+
+## Tahap 8.5 — Cart & Checkout
+**Status:** Selesai (branch `feat/tahap-8-5`)
+**Ringkasan:** Integrasi penuh halaman Keranjang Belanja (`/keranjang`) dan penyelesaian pesanan (`/checkout`). Memuat pengambilan data keranjang dari backend, update kuantitas untuk pembelian, penghapusan item keranjang, form alamat dengan dukungan menambah alamat baru, kalkulasi ongkos kirim berdasarkan dukungan ekspedisi per produk (irisan), dan ringkasan subtotal. Implementasi checkout memanggil endpoint backend yang secara otomatis memisahkan order sewa dan beli, dengan notifikasi stub payment Midtrans ketika berhasil. 
+**Keputusan penting:**
+- Perhitungan total keranjang dan checkout dihitung menggunakan data yang sudah tersimpan di *response API* untuk menghindari redundansi dan desinkronisasi.
+- Alur *rental agreement* diformat sebagai tombol *collapse* interaktif, di mana pengguna diwajibkan mencentang _checkbox_ kesepakatan bila terdapat item sewa dalam keranjangnya.
+- Jika ada produk yang sama sekali tidak mendukung ekspedisi yang beririsan dengan produk lain di keranjang, pengguna wajib diinformasikan untuk *checkout* terpisah ketimbang mengalami *error handling* aneh.
+**File/struktur utama:** `docs/api-contract.md` (Checkout & Address APIs), `src/lib/api/{addresses,checkout}.ts`, `src/types/cart.ts`, `src/hooks/{useCart,useAddresses,useCheckout}.ts`, `src/app/(storefront)/keranjang/page.tsx`, `src/app/(storefront)/checkout/page.tsx`.
