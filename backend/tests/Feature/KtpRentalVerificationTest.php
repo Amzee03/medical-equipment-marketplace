@@ -470,4 +470,99 @@ class KtpRentalVerificationTest extends TestCase
         // 5. Assert: rental_item milik order aktif BERUBAH menjadi 'overdue'
         $this->assertEquals('overdue', $activeRentalItem->fresh()->rental_status);
     }
+
+    /**
+     * Skenario Produksi: reject KTP pada order alami (orders.status = pending_payment, tanpa update status manual)
+     * -> order batal, unit lepas, tanpa refund (belum dibayar)
+     */
+    public function test_production_flow_reject_unpaid_order_cancels_and_frees_unit_without_refund(): void
+    {
+        $startDate = now()->addDays(5)->toDateString();
+        $endDate = now()->addDays(10)->toDateString();
+
+        // 1. Checkout oleh user dengan status KTP pending_review
+        $this->actingAs($this->userPending)->postJson('/api/cart/items', [
+            'product_id' => $this->product->id,
+            'type' => 'rental',
+            'quantity' => 1,
+            'rental_start_date' => $startDate,
+            'rental_end_date' => $endDate,
+        ])->assertStatus(200);
+
+        $this->actingAs($this->userPending)->postJson('/api/checkout', [
+            'address_id' => $this->addressPending->id,
+            'shipping_method' => 'owner_delivery',
+            'rental_agreement_accepted' => true,
+        ])->assertStatus(201);
+
+        $order = Order::where('user_id', $this->userPending->id)->latest()->first();
+        $rentalItem = RentalItem::whereIn('order_item_id', $order->orderItems->pluck('id'))->first();
+
+        // Verifikasi kondisi alami checkout tanpa update manual
+        $this->assertEquals('pending_payment', $order->status);
+        $this->assertEquals('awaiting_ktp_verification', $rentalItem->rental_status);
+
+        // 2. Admin me-reject KTP
+        $response = $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/users/{$this->userPending->id}/ktp/reject", [
+            'rejection_reason' => 'Dokumen tidak valid',
+        ]);
+        $response->assertStatus(200);
+
+        // Assert: order batal
+        $this->assertEquals('cancelled', $order->fresh()->status);
+
+        // Assert: unit lepas (tersedia kembali)
+        $rentalService = app(RentalAvailabilityService::class);
+        $avail = $rentalService->checkAvailability($this->product->id, $startDate, $endDate);
+        $this->assertTrue($avail['available']);
+        $this->assertEquals(1, $avail['available_units_count']);
+
+        // Assert: tanpa refund karena belum dibayar
+        $this->assertFalse(Refund::where('order_id', $order->id)->exists());
+    }
+
+    /**
+     * Skenario Produksi: approve KTP pada order alami (orders.status = pending_payment, tanpa update status manual)
+     * -> rental_items -> 'confirmed', orders.status TETAP 'pending_payment'
+     */
+    public function test_production_flow_approve_confirms_rental_items_while_order_remains_pending_payment(): void
+    {
+        $startDate = now()->addDays(6)->toDateString();
+        $endDate = now()->addDays(11)->toDateString();
+
+        // 1. Checkout oleh user dengan status KTP pending_review
+        $this->actingAs($this->userPending)->postJson('/api/cart/items', [
+            'product_id' => $this->product->id,
+            'type' => 'rental',
+            'quantity' => 1,
+            'rental_start_date' => $startDate,
+            'rental_end_date' => $endDate,
+        ])->assertStatus(200);
+
+        $this->actingAs($this->userPending)->postJson('/api/checkout', [
+            'address_id' => $this->addressPending->id,
+            'shipping_method' => 'owner_delivery',
+            'rental_agreement_accepted' => true,
+        ])->assertStatus(201);
+
+        $order = Order::where('user_id', $this->userPending->id)->latest()->first();
+        $rentalItem = RentalItem::whereIn('order_item_id', $order->orderItems->pluck('id'))->first();
+
+        // Verifikasi kondisi alami checkout tanpa update manual
+        $this->assertEquals('pending_payment', $order->status);
+        $this->assertEquals('awaiting_ktp_verification', $rentalItem->rental_status);
+
+        // 2. Admin me-approve KTP
+        $response = $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/users/{$this->userPending->id}/ktp/approve");
+        $response->assertStatus(200);
+
+        // Assert: status KTP user disetujui
+        $this->assertEquals('approved', $this->userPending->fresh()->ktp_status);
+
+        // Assert: rental_items berubah menjadi confirmed
+        $this->assertEquals('confirmed', $rentalItem->fresh()->rental_status);
+
+        // Assert: orders.status TETAP pending_payment karena user belum melakukan pembayaran
+        $this->assertEquals('pending_payment', $order->fresh()->status);
+    }
 }
