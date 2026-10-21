@@ -1,13 +1,32 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { useAuthStore } from "@/store/authStore";
+import { apiClient } from "@/lib/api-client";
 
 export const Navbar = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const { user, clearAuth } = useAuthStore();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await apiClient.post("/api/auth/logout");
+    } catch (error) {
+      console.error("Logout error:", error);
+    } finally {
+      clearAuth();
+      window.location.href = "/login";
+    }
+  };
 
   const toggleMobileMenu = () => setIsMobileMenuOpen(!isMobileMenuOpen);
 
@@ -38,8 +57,8 @@ export const Navbar = () => {
             </Link>
           </div>
 
-          {/* Right section (Search, Cart, User) */}
-          <div className="hidden md:flex items-center space-x-4">
+          {/* Right section (Search, Cart, User, Logout) */}
+          <div className="hidden md:flex items-center space-x-3">
             <div className="relative">
               <input
                 type="text"
@@ -53,9 +72,29 @@ export const Navbar = () => {
             <Link href="/keranjang" className="p-2 hover:bg-white/10 rounded-full transition-colors relative">
               <Icon name="ShoppingCart" size="md" variant="white" />
             </Link>
-            <Link href="/login" className="p-2 hover:bg-white/10 rounded-full transition-colors">
-              <Icon name="User" size="md" variant="white" />
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link 
+                href="/login" 
+                className="p-2 hover:bg-white/10 rounded-full transition-colors flex items-center gap-1.5"
+                title={mounted && user ? `Login sebagai: ${user.name}` : "Login"}
+              >
+                <Icon name="User" size="md" variant="white" />
+                {mounted && user && (
+                  <span className="text-xs text-white/90 max-w-[90px] truncate hidden lg:inline-block">
+                    {user.name.split(" ")[0]}
+                  </span>
+                )}
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Logout Akun"
+                className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full bg-red-600/30 hover:bg-red-600/50 text-red-100 border border-red-400/40 transition-colors"
+              >
+                <Icon name="LogOut" size="sm" variant="inherit" />
+                <span>Logout</span>
+              </button>
+            </div>
           </div>
 
           {/* Mobile menu button */}
@@ -122,6 +161,13 @@ export const Navbar = () => {
                   <Icon name="User" size="sm" variant="inherit" className="mr-2" /> Masuk
                 </Button>
               </Link>
+              <Button 
+                variant="outline" 
+                onClick={() => { toggleMobileMenu(); handleLogout(); }}
+                className="justify-center bg-red-600/30 border-red-400/40 text-red-100 hover:bg-red-600/50"
+              >
+                <Icon name="LogOut" size="sm" variant="inherit" className="mr-1" /> Keluar
+              </Button>
             </div>
           </div>
         </div>
