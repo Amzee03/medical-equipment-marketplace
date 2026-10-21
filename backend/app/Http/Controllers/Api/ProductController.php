@@ -241,14 +241,11 @@ class ProductController extends Controller
      */
     public function destroy(int $id): JsonResponse
     {
-        $product = Product::with(['equipmentUnits.rentalItems.orderItem.order'])->findOrFail($id);
+        $product = Product::with('equipmentUnits.rentalItems')->findOrFail($id);
 
-        // Cegah penghapusan jika ada unit yang sedang disewa aktif (order bukan cancelled)
+        // Cegah penghapusan jika ada unit yang sedang disewa
         $hasActiveRental = $product->equipmentUnits->some(
-            fn ($unit) => $unit->rentalItems->filter(function ($ri) {
-                return !in_array($ri->rental_status, ['returned', 'completed'])
-                    && optional(optional($ri->orderItem)->order)->status !== 'cancelled';
-            })->isNotEmpty()
+            fn ($unit) => $unit->rentalItems->whereNotIn('rental_status', ['returned', 'completed'])->isNotEmpty()
         );
 
         if ($hasActiveRental) {
