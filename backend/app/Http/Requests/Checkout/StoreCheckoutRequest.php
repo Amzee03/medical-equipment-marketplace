@@ -33,4 +33,38 @@ class StoreCheckoutRequest extends FormRequest
             ],
         ];
     }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            $user = $this->user();
+            if (!$user) return;
+            
+            $cart = $user->cart()->with('items.product')->first();
+            if (!$cart || $cart->items->isEmpty()) return;
+
+            $method = $this->input('shipping_method');
+            if (!$method) return;
+
+            $columnMap = [
+                'owner_delivery' => 'shipping_owner_delivery',
+                'express' => 'shipping_express',
+                'regular' => 'shipping_regular',
+                'pickup' => 'shipping_pickup',
+            ];
+
+            $column = $columnMap[$method] ?? null;
+            if (!$column) return;
+
+            foreach ($cart->items as $item) {
+                if (!$item->product->{$column}) {
+                    $validator->errors()->add(
+                        'shipping_method',
+                        "Produk {$item->product->name} tidak mendukung metode pengiriman yang dipilih."
+                    );
+                    break;
+                }
+            }
+        });
+    }
 }
