@@ -30,6 +30,9 @@ class UpdateOverdueRentals extends Command
         $today = Carbon::today()->toDateString();
 
         $updated = RentalItem::whereIn('rental_status', ['confirmed', 'active', 'awaiting_return'])
+            ->whereHas('orderItem.order', function ($q) {
+                $q->where('status', '!=', 'cancelled');
+            })
             ->where('rental_due_date', '<', $today)
             ->whereNull('actual_return_date')
             ->update(['rental_status' => 'overdue']);
