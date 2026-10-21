@@ -47,7 +47,7 @@ class OrderController extends Controller
     /**
      * Cancel an order.
      */
-    public function cancel(Request $request, $id)
+    public function cancel(Request $request, $id, \App\Services\OrderCancellationService $cancellationService)
     {
         $request->validate([
             'cancellation_reason' => 'required|string',
@@ -60,26 +60,15 @@ class OrderController extends Controller
             abort(403, 'Anda tidak memiliki akses ke pesanan ini.');
         }
 
-        if (in_array($order->status, ['shipped', 'active', 'completed', 'cancelled', 'awaiting_return', 'overdue', 'returned'])) {
-            return response()->json(['message' => 'Pesanan tidak dapat dibatalkan pada tahap ini. Silakan hubungi layanan pelanggan atau ajukan komplain.'], 422);
-        }
-
         try {
             DB::beginTransaction();
 
-            if (in_array($order->status, ['pending_payment', 'paid', 'awaiting_ktp_verification', 'confirmed'])) {
-                $order->status = 'cancelled';
-                $order->cancelled_at = now();
-                $order->cancelled_by = $user->id;
-                $order->cancellation_reason = $request->cancellation_reason;
-                $order->save();
-            } elseif ($order->status === 'processing') {
-                $order->status = 'cancellation_requested';
-                $order->cancellation_reason = $request->cancellation_reason;
-                $order->save();
-            } else {
-                return response()->json(['message' => 'Status pesanan tidak valid untuk pembatalan.'], 422);
-            }
+            $order = $cancellationService->cancelOrder(
+                $order,
+                $request->cancellation_reason,
+                $user->id,
+                false
+            );
 
             DB::commit();
 
@@ -89,7 +78,11 @@ class OrderController extends Controller
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['message' => 'Gagal membatalkan pesanan.'], 500);
+            $statusCode = in_array($e->getMessage(), [
+                'Pesanan tidak dapat dibatalkan pada tahap ini. Silakan hubungi layanan pelanggan atau ajukan komplain.',
+                'Status pesanan tidak valid untuk pembatalan.'
+            ]) ? 422 : 500;
+            return response()->json(['message' => $e->getMessage()], $statusCode);
         }
     }
 }
