@@ -32,7 +32,8 @@ class OrderCancellationService
             $order->cancellation_reason = $reason;
             $order->save();
 
-            if ($createRefund && $order->total > 0) {
+            $isPaid = $order->payment && $order->payment->status === 'paid';
+            if ($createRefund && $order->total > 0 && $isPaid) {
                 Refund::create([
                     'order_id' => $order->id,
                     'category' => 'user_cancellation',
