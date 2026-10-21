@@ -42,9 +42,10 @@ class KtpReviewController extends Controller
             $user->ktp_reviewed_by = $request->user()->id;
             $user->save();
 
-            // 1. Ubah rental_items milik user yang awaiting_ktp_verification menjadi 'confirmed'
+            // 1. Ubah rental_items milik user yang awaiting_ktp_verification menjadi 'confirmed' (hanya order yang tidak cancelled)
             RentalItem::whereHas('orderItem.order', function ($q) use ($user) {
-                $q->where('user_id', $user->id);
+                $q->where('user_id', $user->id)
+                  ->where('status', '!=', 'cancelled');
             })->where('rental_status', 'awaiting_ktp_verification')
               ->update(['rental_status' => 'confirmed']);
 
