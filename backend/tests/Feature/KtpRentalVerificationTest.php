@@ -240,9 +240,53 @@ class KtpRentalVerificationTest extends TestCase
     }
 
     /**
-     * Skenario 3: Reject KTP -> order batal, unit bisa dibooking lagi, refund record terbuat.
+     * Skenario 3a: reject KTP pada order BELUM dibayar -> order batal, TIDAK ada refund
      */
-    public function test_reject_ktp_cancels_order_frees_unit_and_creates_refund(): void
+    public function test_reject_ktp_unpaid_order_cancels_without_refund(): void
+    {
+        $startDate = now()->addDays(4)->toDateString();
+        $endDate = now()->addDays(9)->toDateString();
+
+        // User pending checkouts rental (payment defaults to status 'pending')
+        $this->actingAs($this->userPending)->postJson('/api/cart/items', [
+            'product_id' => $this->product->id,
+            'type' => 'rental',
+            'quantity' => 1,
+            'rental_start_date' => $startDate,
+            'rental_end_date' => $endDate,
+        ])->assertStatus(200);
+
+        $this->actingAs($this->userPending)->postJson('/api/checkout', [
+            'address_id' => $this->addressPending->id,
+            'shipping_method' => 'owner_delivery',
+            'rental_agreement_accepted' => true,
+        ])->assertStatus(201);
+
+        $order = Order::where('user_id', $this->userPending->id)->latest()->first();
+        $this->assertEquals('pending', $order->payment->status);
+
+        // Admin rejects KTP
+        $response = $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/users/{$this->userPending->id}/ktp/reject", [
+            'rejection_reason' => 'Foto KTP buram',
+        ]);
+        $response->assertStatus(200);
+
+        // Assert user rejected, order cancelled, unit freed
+        $this->assertEquals('rejected', $this->userPending->fresh()->ktp_status);
+        $this->assertEquals('cancelled', $order->fresh()->status);
+
+        $rentalService = app(RentalAvailabilityService::class);
+        $availAfter = $rentalService->checkAvailability($this->product->id, $startDate, $endDate);
+        $this->assertTrue($availAfter['available']);
+
+        // Assert TIDAK ada refund karena belum dibayar
+        $this->assertFalse(Refund::where('order_id', $order->id)->exists());
+    }
+
+    /**
+     * Skenario 3b: reject KTP pada order SUDAH dibayar (payment paid) -> order batal, refund pending sebesar total order
+     */
+    public function test_reject_ktp_paid_order_cancels_order_and_creates_pending_refund(): void
     {
         $startDate = now()->addDays(4)->toDateString();
         $endDate = now()->addDays(9)->toDateString();
@@ -263,11 +307,8 @@ class KtpRentalVerificationTest extends TestCase
         ])->assertStatus(201);
 
         $order = Order::where('user_id', $this->userPending->id)->latest()->first();
-        $order->update(['status' => 'awaiting_ktp_verification']);
-
-        $rentalService = app(RentalAvailabilityService::class);
-        $availBefore = $rentalService->checkAvailability($this->product->id, $startDate, $endDate);
-        $this->assertFalse($availBefore['available']);
+        // Set payment status to paid
+        $order->payment->update(['status' => 'paid']);
 
         // Admin rejects KTP
         $response = $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/users/{$this->userPending->id}/ktp/reject", [
@@ -281,16 +322,152 @@ class KtpRentalVerificationTest extends TestCase
         // 2. Order cancelled
         $this->assertEquals('cancelled', $order->fresh()->status);
 
-        // 3. Unit is freed up and available to book again
+        // 3. Unit is freed up
+        $rentalService = app(RentalAvailabilityService::class);
         $availAfter = $rentalService->checkAvailability($this->product->id, $startDate, $endDate);
         $this->assertTrue($availAfter['available']);
-        $this->assertEquals(1, $availAfter['available_units_count']);
 
-        // 4. Refund record created
+        // 4. Refund record created with pending status and exact amount
         $refund = Refund::where('order_id', $order->id)->first();
         $this->assertNotNull($refund);
         $this->assertEquals('user_cancellation', $refund->category);
+        $this->assertEquals('pending', $refund->status);
         $this->assertEquals($order->total, $refund->amount);
         $this->assertStringContainsString('KTP ditolak: Foto KTP buram dan tidak terbaca', $refund->reason);
+    }
+
+    /**
+     * Skenario 3c: reject -> user submit ulang -> approve: rental_items milik order cancelled TIDAK berubah menjadi confirmed
+     */
+    public function test_resubmit_and_approve_ktp_does_not_confirm_cancelled_rental_items(): void
+    {
+        $startDate = now()->addDays(5)->toDateString();
+        $endDate = now()->addDays(10)->toDateString();
+
+        // 1. User checkout rental
+        $this->actingAs($this->userPending)->postJson('/api/cart/items', [
+            'product_id' => $this->product->id,
+            'type' => 'rental',
+            'quantity' => 1,
+            'rental_start_date' => $startDate,
+            'rental_end_date' => $endDate,
+        ])->assertStatus(200);
+
+        $this->actingAs($this->userPending)->postJson('/api/checkout', [
+            'address_id' => $this->addressPending->id,
+            'shipping_method' => 'owner_delivery',
+            'rental_agreement_accepted' => true,
+        ])->assertStatus(201);
+
+        $order = Order::where('user_id', $this->userPending->id)->latest()->first();
+        $rentalItem = RentalItem::whereIn('order_item_id', $order->orderItems->pluck('id'))->first();
+
+        // 2. Admin rejects KTP -> order cancelled
+        $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/users/{$this->userPending->id}/ktp/reject", [
+            'rejection_reason' => 'KTP buram',
+        ])->assertStatus(200);
+
+        $this->assertEquals('cancelled', $order->fresh()->status);
+        $this->assertEquals('awaiting_ktp_verification', $rentalItem->fresh()->rental_status);
+
+        // 3. User resubmits KTP (status -> pending_review)
+        User::where('id', $this->userPending->id)->update([
+            'ktp_status' => 'pending_review',
+            'ktp_rejection_reason' => null,
+        ]);
+
+        // 4. Admin approves KTP
+        $response = $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/users/{$this->userPending->id}/ktp/approve");
+        $response->assertStatus(200);
+
+        $this->assertEquals('approved', $this->userPending->fresh()->ktp_status);
+        $this->assertEquals('cancelled', $order->fresh()->status);
+        // rental_items milik order cancelled TIDAK berubah menjadi confirmed!
+        $this->assertEquals('awaiting_ktp_verification', $rentalItem->fresh()->rental_status);
+    }
+
+    /**
+     * Skenario 3d: UpdateOverdueRentals tidak menandai overdue rental_items milik order cancelled
+     */
+    public function test_update_overdue_rentals_does_not_mark_cancelled_order_rental_items(): void
+    {
+        // 1. Order yang sudah dibatalkan
+        $cancelledOrder = Order::create([
+            'user_id' => $this->userApproved->id,
+            'order_number' => 'ORD-CANCELLED-1',
+            'order_type' => 'rental',
+            'status' => 'cancelled',
+            'subtotal' => 100000,
+            'shipping_cost' => 0,
+            'total' => 100000,
+            'shipping_method' => 'regular',
+            'shipping_recipient_name' => 'User',
+            'shipping_phone' => '0812345',
+            'shipping_full_address' => 'Jl. Test',
+            'shipping_city' => 'Jakarta',
+            'shipping_province' => 'DKI',
+            'shipping_postal_code' => '10000',
+        ]);
+
+        $cancelledOrderItem = OrderItem::create([
+            'order_id' => $cancelledOrder->id,
+            'product_id' => $this->product->id,
+            'quantity' => 1,
+            'unit_price' => 100000,
+            'subtotal' => 100000,
+        ]);
+
+        $cancelledRentalItem = RentalItem::create([
+            'order_item_id' => $cancelledOrderItem->id,
+            'equipment_unit_id' => $this->unit->id,
+            'start_date' => now()->subDays(10)->toDateString(),
+            'end_date' => now()->subDays(2)->toDateString(),
+            'rental_due_date' => now()->subDays(2)->toDateString(),
+            'rental_status' => 'confirmed',
+        ]);
+
+        // 2. Order yang masih aktif (confirmed) dan sudah lewat jatuh tempo
+        $activeOrder = Order::create([
+            'user_id' => $this->userApproved->id,
+            'order_number' => 'ORD-ACTIVE-1',
+            'order_type' => 'rental',
+            'status' => 'confirmed',
+            'subtotal' => 100000,
+            'shipping_cost' => 0,
+            'total' => 100000,
+            'shipping_method' => 'regular',
+            'shipping_recipient_name' => 'User',
+            'shipping_phone' => '0812345',
+            'shipping_full_address' => 'Jl. Test',
+            'shipping_city' => 'Jakarta',
+            'shipping_province' => 'DKI',
+            'shipping_postal_code' => '10000',
+        ]);
+
+        $activeOrderItem = OrderItem::create([
+            'order_id' => $activeOrder->id,
+            'product_id' => $this->product->id,
+            'quantity' => 1,
+            'unit_price' => 100000,
+            'subtotal' => 100000,
+        ]);
+
+        $activeRentalItem = RentalItem::create([
+            'order_item_id' => $activeOrderItem->id,
+            'equipment_unit_id' => $this->unit->id,
+            'start_date' => now()->subDays(10)->toDateString(),
+            'end_date' => now()->subDays(2)->toDateString(),
+            'rental_due_date' => now()->subDays(2)->toDateString(),
+            'rental_status' => 'confirmed',
+        ]);
+
+        // 3. Jalankan scheduler command
+        \Illuminate\Support\Facades\Artisan::call('rentals:update-overdue');
+
+        // 4. Assert: rental_item milik order cancelled TETAP 'confirmed' (tidak disentuh)
+        $this->assertEquals('confirmed', $cancelledRentalItem->fresh()->rental_status);
+
+        // 5. Assert: rental_item milik order aktif BERUBAH menjadi 'overdue'
+        $this->assertEquals('overdue', $activeRentalItem->fresh()->rental_status);
     }
 }
