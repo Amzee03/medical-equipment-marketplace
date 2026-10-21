@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\OrderNotCancellableException;
 use App\Models\Order;
 use App\Models\Refund;
 use Exception;
@@ -17,12 +18,12 @@ class OrderCancellationService
      * @param int|null $cancelledByUserId
      * @param bool $createRefund
      * @return Order
-     * @throws Exception
+     * @throws OrderNotCancellableException|Exception
      */
     public function cancelOrder(Order $order, string $reason, ?int $cancelledByUserId = null, bool $createRefund = false): Order
     {
         if (in_array($order->status, ['shipped', 'active', 'completed', 'cancelled', 'awaiting_return', 'overdue', 'returned'])) {
-            throw new Exception('Pesanan tidak dapat dibatalkan pada tahap ini. Silakan hubungi layanan pelanggan atau ajukan komplain.');
+            throw new OrderNotCancellableException('Pesanan tidak dapat dibatalkan pada tahap ini. Silakan hubungi layanan pelanggan atau ajukan komplain.');
         }
 
         if (in_array($order->status, ['pending_payment', 'paid', 'awaiting_ktp_verification', 'confirmed'])) {
@@ -48,7 +49,7 @@ class OrderCancellationService
             $order->cancellation_reason = $reason;
             $order->save();
         } else {
-            throw new Exception('Status pesanan tidak valid untuk pembatalan.');
+            throw new OrderNotCancellableException('Status pesanan tidak valid untuk pembatalan.');
         }
 
         return $order;

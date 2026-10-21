@@ -76,13 +76,17 @@ class OrderController extends Controller
                 'message' => 'Permintaan pembatalan berhasil diproses.',
                 'data' => new OrderResource($order)
             ]);
-        } catch (\Exception $e) {
+        } catch (\App\Exceptions\OrderNotCancellableException $e) {
             DB::rollBack();
-            $statusCode = in_array($e->getMessage(), [
-                'Pesanan tidak dapat dibatalkan pada tahap ini. Silakan hubungi layanan pelanggan atau ajukan komplain.',
-                'Status pesanan tidak valid untuk pembatalan.'
-            ]) ? 422 : 500;
-            return response()->json(['message' => $e->getMessage()], $statusCode);
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            \Illuminate\Support\Facades\Log::error('Gagal membatalkan pesanan: ' . $e->getMessage(), [
+                'order_id' => $id,
+                'user_id' => $user->id,
+                'exception' => $e,
+            ]);
+            return response()->json(['message' => 'Gagal membatalkan pesanan.'], 500);
         }
     }
 }
