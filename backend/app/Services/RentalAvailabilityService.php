@@ -17,7 +17,7 @@ class RentalAvailabilityService
         $query = EquipmentUnit::where('product_id', $productId)
             ->where('status', '!=', 'retired')
             ->whereDoesntHave('rentalItems', function ($q) use ($startDate, $endDate) {
-                $q->whereIn('rental_status', ['confirmed', 'active', 'awaiting_return', 'overdue'])
+                $q->whereIn('rental_status', ['awaiting_ktp_verification', 'confirmed', 'active', 'awaiting_return', 'overdue'])
                   ->whereDate('start_date', '<=', $endDate)
                   ->whereDate('end_date', '>=', $startDate)
                   ->whereHas('orderItem.order', function ($q2) {
