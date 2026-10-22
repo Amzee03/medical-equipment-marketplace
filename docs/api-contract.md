@@ -561,14 +561,28 @@
 ---
 
 ### POST `/api/checkout`
-> Source: `app/Http/Controllers/Api/CheckoutController.php` + `app/Http/Requests/Checkout/StoreCheckoutRequest.php`
+> **Source Controller:** `app/Http/Controllers/Api/CheckoutController.php:29-198`  
+> **Source Request:** `app/Http/Requests/Checkout/StoreCheckoutRequest.php:15-69`  
+> **Array Response Controller (`CheckoutController.php:180-189`):**
+> ```php
+> return response()->json([
+>     'message' => 'Checkout berhasil.',
+>     'payment' => [
+>         'id' => $payment->id,
+>         'amount' => $payment->amount,
+>         'snap_token' => $snapInfo['snap_token'],
+>         'redirect_url' => $snapInfo['redirect_url'],
+>     ],
+>     'orders' => OrderResource::collection($orders),
+> ], 201);
+> ```
 
 **Auth:** `auth:sanctum` (Bearer token wajib)
 
 **Request body:**
 ```json
 {
-  "address_id": 1,
+  "address_id": 5,
   "shipping_method": "express",
   "rental_agreement_accepted": true
 }
@@ -577,53 +591,53 @@
 > **`shipping_method`**: string, wajib. Opsi yang didukung: `owner_delivery`, `express`, `regular`, `pickup`. Semua produk di dalam keranjang harus mendukung metode ini (`shipping_owner_delivery`, `shipping_express`, `shipping_regular`, `shipping_pickup`).  
 > **`rental_agreement_accepted`**: boolean, opsional/sometimes. Wajib bernilai `true` jika di dalam keranjang terdapat minimal satu item bertipe `rental`. Jika hanya pembelian (`purchase`), boleh diabaikan atau `false`.
 
-**Response 201 (Sukses):**
+**Response 201 (Sukses — keluaran nyata `OrderResource` tanpa eager load relasi):**
 ```json
 {
   "message": "Checkout berhasil.",
   "payment": {
-    "id": 1,
-    "amount": 2500000,
-    "snap_token": "dummy_snap_token_1",
-    "redirect_url": "https://app.sandbox.midtrans.com/snap/v2/vtweb/dummy_snap_token_1"
+    "id": 8,
+    "amount": 15000,
+    "snap_token": "dummy_snap_token_8",
+    "redirect_url": "https://app.sandbox.midtrans.com/snap/v2/vtweb/dummy_snap_token_8"
   },
   "orders": [
     {
-      "id": 1,
-      "user_id": 1,
-      "payment_id": 1,
-      "order_number": "ORD-R-1729500000-123",
+      "id": 8,
+      "user_id": 4,
+      "payment_id": 8,
+      "order_number": "ORD-R-1792550843-799",
       "order_type": "rental",
       "status": "pending_payment",
-      "subtotal": "2500000.00",
+      "subtotal": "15000.00",
       "shipping_cost": "0.00",
-      "total": "2500000.00",
+      "total": "15000.00",
       "shipping_method": "express",
-      "address_id": 1,
-      "shipping_recipient_name": "Budi",
-      "shipping_phone": "08123456789",
-      "shipping_full_address": "Jl. Kemerdekaan No 45",
-      "shipping_city": "Jakarta Pusat",
+      "address_id": 5,
+      "shipping_recipient_name": "Amir Hamzah",
+      "shipping_phone": "085894744507",
+      "shipping_full_address": "Jl. Manunggal raya No. 1",
+      "shipping_city": "Jakarta Timur",
       "shipping_province": "DKI Jakarta",
-      "shipping_postal_code": "10110",
+      "shipping_postal_code": "13620",
       "cancelled_at": null,
       "cancelled_by": null,
       "cancellation_reason": null,
-      "created_at": "2026-10-21T07:53:14.000000Z",
-      "updated_at": "2026-10-21T07:53:14.000000Z"
+      "created_at": "2026-10-21T02:47:23.000000Z",
+      "updated_at": "2026-10-21T02:47:23.000000Z"
     }
   ]
 }
 ```
 
 **Response 422 (Error Validasi / Business Rule — pesan persis dari kode):**
-- **Keranjang belanja kosong:**
+- **Keranjang belanja kosong (`CheckoutController.php:41`):**
   ```json
   {
     "message": "Keranjang belanja kosong."
   }
   ```
-- **Persetujuan sewa belum dicentang (ada item rental):**
+- **Persetujuan sewa belum dicentang (ada item rental) (`CheckoutController.php:46-48`):**
   ```json
   {
     "message": "Persetujuan sewa wajib dicentang.",
@@ -634,7 +648,7 @@
     }
   }
   ```
-- **Metode pengiriman tidak didukung oleh produk di keranjang:**
+- **Metode pengiriman tidak didukung oleh produk di keranjang (`StoreCheckoutRequest.php:61-64`):**
   ```json
   {
     "message": "Produk {Product Name} tidak mendukung metode pengiriman yang dipilih.",
@@ -645,19 +659,19 @@
     }
   }
   ```
-- **Stok pembelian produk tidak mencukupi:**
+- **Stok pembelian produk tidak mencukupi (`CheckoutController.php:77-79`):**
   ```json
   {
     "message": "Stok {Product Name} tidak mencukupi untuk pembelian."
   }
   ```
-- **Unit sewa tidak tersedia / jadwal bertabrakan:**
+- **Unit sewa tidak tersedia / jadwal bertabrakan (`CheckoutController.php:117-119`):**
   ```json
   {
     "message": "Gagal mengalokasikan unit spesifik untuk {Product Name} (tidak mencukupi atau sudah dipesan orang lain)."
   }
   ```
-- **Alamat tidak ditemukan atau bukan milik user:**
+- **Alamat tidak ditemukan atau bukan milik user (`StoreCheckoutRequest.php:21-23`):**
   ```json
   {
     "message": "The selected address id is invalid.",
@@ -668,7 +682,7 @@
     }
   }
   ```
-- **Metode pengiriman tidak valid:**
+- **Metode pengiriman tidak valid (`StoreCheckoutRequest.php:28`):**
   ```json
   {
     "message": "The selected shipping method is invalid.",
@@ -683,7 +697,9 @@
 ---
 
 ### GET `/api/orders`
-> Source: `app/Http/Controllers/Api/OrderController.php` + `app/Http/Resources/OrderResource.php`
+> **Source Controller:** `app/Http/Controllers/Api/OrderController.php:17-31`  
+> Query: `$request->user()->orders()->with(['orderItems.product'])->latest()->paginate(15)`  
+> Response: `OrderResource::collection($orders)`
 
 **Auth:** `auth:sanctum` (Bearer token wajib)
 
@@ -692,67 +708,71 @@
 - `status`: string (misal: `pending_payment`, `paid`, `active`, dll.)
 - `page`: integer (paginasi: 15 item per halaman)
 
-**Response 200 (Sukses):**
+**Response 200 (Sukses — struktur nyata Laravel Paginated Resource dengan `meta.links`):**
 ```json
 {
   "data": [
     {
-      "id": 1,
+      "id": 6,
       "user_id": 1,
-      "payment_id": 1,
-      "order_number": "ORD-R-1729500000-123",
+      "payment_id": 6,
+      "order_number": "ORD-R-1792549448-422",
       "order_type": "rental",
       "status": "pending_payment",
-      "subtotal": "2500000.00",
+      "subtotal": "15000.00",
       "shipping_cost": "0.00",
-      "total": "2500000.00",
+      "total": "15000.00",
       "shipping_method": "express",
-      "address_id": 1,
-      "shipping_recipient_name": "Budi",
-      "shipping_phone": "08123456789",
-      "shipping_full_address": "Jl. Kemerdekaan No 45",
-      "shipping_city": "Jakarta Pusat",
+      "address_id": 4,
+      "shipping_recipient_name": "Amir Hamzah",
+      "shipping_phone": "085894744507",
+      "shipping_full_address": "Jl. Manunggal raya No. 1",
+      "shipping_city": "Jakarta Timur",
       "shipping_province": "DKI Jakarta",
-      "shipping_postal_code": "10110",
+      "shipping_postal_code": "13620",
       "cancelled_at": null,
       "cancelled_by": null,
       "cancellation_reason": null,
-      "created_at": "2026-10-21T07:53:14.000000Z",
-      "updated_at": "2026-10-21T07:53:14.000000Z",
+      "created_at": "2026-10-21T02:24:08.000000Z",
+      "updated_at": "2026-10-21T02:24:08.000000Z",
       "order_items": [
         {
-          "id": 1,
-          "order_id": 1,
-          "product_id": 5,
+          "id": 7,
+          "order_id": 6,
+          "product_id": 7,
           "quantity": 1,
-          "unit_price": "2500000.00",
-          "subtotal": "2500000.00",
-          "created_at": "2026-10-21T07:53:14.000000Z",
-          "updated_at": "2026-10-21T07:53:14.000000Z",
+          "unit_price": "15000.00",
+          "subtotal": "15000.00",
+          "created_at": "2026-10-21T02:24:08.000000Z",
+          "updated_at": "2026-10-21T02:24:08.000000Z",
           "product": {
-            "id": 5,
-            "name": "Oxygen Concentrator 5L",
-            "slug": "oxygen-concentrator-5l",
-            "brand": "Philips",
-            "category_id": 2,
-            "sku": "OXY-001",
-            "description": "Deskripsi produk...",
-            "specs": "Spesifikasi produk...",
-            "purchase_available": true,
+            "id": 7,
+            "category_id": 8,
+            "name": "Race Product 1",
+            "slug": "race-product-1",
+            "sku": "RACE-001",
+            "description": null,
+            "function": null,
+            "brand": "Test Brand",
+            "model": "Test Model",
+            "specifications": null,
+            "condition": "baru",
+            "purchase_available": false,
+            "sale_price": null,
+            "stock_purchase": null,
             "rental_available": true,
-            "sale_price": "12000000.00",
-            "daily_rental_rate": "150000.00",
-            "weekly_rental_rate": "900000.00",
-            "monthly_rental_rate": "2500000.00",
-            "stock_purchase": 5,
-            "stock_rental": 3,
-            "status": "active",
-            "shipping_owner_delivery": true,
+            "rental_price_daily": "5000.00",
+            "rental_price_weekly": null,
+            "rental_price_monthly": null,
+            "min_rental_days": null,
+            "max_rental_days": null,
+            "shipping_owner_delivery": false,
             "shipping_express": true,
             "shipping_regular": true,
-            "shipping_pickup": true,
-            "created_at": "2026-10-21T07:00:00.000000Z",
-            "updated_at": "2026-10-21T07:00:00.000000Z"
+            "shipping_pickup": false,
+            "status": "active",
+            "created_at": "2026-10-05T08:54:24.000000Z",
+            "updated_at": "2026-10-05T08:54:24.000000Z"
           }
         }
       ]
@@ -768,6 +788,26 @@
     "current_page": 1,
     "from": 1,
     "last_page": 1,
+    "links": [
+      {
+        "url": null,
+        "label": "&laquo; Previous",
+        "page": null,
+        "active": false
+      },
+      {
+        "url": "http://localhost:8000/api/orders?page=1",
+        "label": "1",
+        "page": 1,
+        "active": true
+      },
+      {
+        "url": null,
+        "label": "Next &raquo;",
+        "page": null,
+        "active": false
+      }
+    ],
     "path": "http://localhost:8000/api/orders",
     "per_page": 15,
     "to": 1,
@@ -779,117 +819,125 @@
 ---
 
 ### GET `/api/orders/{id}`
-> Source: `app/Http/Controllers/Api/OrderController.php` + `app/Http/Resources/OrderResource.php`
+> **Source Controller:** `app/Http/Controllers/Api/OrderController.php:36-45`  
+> Query: `Order::with(['orderItems.product', 'orderItems.rentalItem.equipmentUnit', 'payment'])->findOrFail($id)`  
+> Response: `new OrderResource($order)`
 
 **Auth:** `auth:sanctum` (Bearer token wajib)
 
-**Response 200 (Sukses):**
+**Response 200 (Sukses — Contoh Order Rental nyata milik user KTP `not_submitted` / Order ID 8):**
 ```json
 {
   "data": {
-    "id": 1,
-    "user_id": 1,
-    "payment_id": 1,
-    "order_number": "ORD-R-1729500000-123",
+    "id": 8,
+    "user_id": 4,
+    "payment_id": 8,
+    "order_number": "ORD-R-1792550843-799",
     "order_type": "rental",
     "status": "pending_payment",
-    "subtotal": "2500000.00",
+    "subtotal": "15000.00",
     "shipping_cost": "0.00",
-    "total": "2500000.00",
+    "total": "15000.00",
     "shipping_method": "express",
-    "address_id": 1,
-    "shipping_recipient_name": "Budi",
-    "shipping_phone": "08123456789",
-    "shipping_full_address": "Jl. Kemerdekaan No 45",
-    "shipping_city": "Jakarta Pusat",
+    "address_id": 5,
+    "shipping_recipient_name": "Amir Hamzah",
+    "shipping_phone": "085894744507",
+    "shipping_full_address": "Jl. Manunggal raya No. 1",
+    "shipping_city": "Jakarta Timur",
     "shipping_province": "DKI Jakarta",
-    "shipping_postal_code": "10110",
+    "shipping_postal_code": "13620",
     "cancelled_at": null,
     "cancelled_by": null,
     "cancellation_reason": null,
-    "created_at": "2026-10-21T07:53:14.000000Z",
-    "updated_at": "2026-10-21T07:53:14.000000Z",
-    "payment": {
-      "id": 1,
-      "invoice_number": "INV-1729500000-1234",
-      "user_id": 1,
-      "payment_gateway": "midtrans",
-      "gateway_transaction_id": null,
-      "payment_method": null,
-      "amount": "2500000.00",
-      "status": "pending",
-      "paid_at": null,
-      "raw_response": null,
-      "created_at": "2026-10-21T07:53:14.000000Z",
-      "updated_at": "2026-10-21T07:53:14.000000Z"
-    },
+    "created_at": "2026-10-21T02:47:23.000000Z",
+    "updated_at": "2026-10-21T02:47:23.000000Z",
     "order_items": [
       {
-        "id": 1,
-        "order_id": 1,
-        "product_id": 5,
+        "id": 9,
+        "order_id": 8,
+        "product_id": 7,
         "quantity": 1,
-        "unit_price": "2500000.00",
-        "subtotal": "2500000.00",
-        "created_at": "2026-10-21T07:53:14.000000Z",
-        "updated_at": "2026-10-21T07:53:14.000000Z",
+        "unit_price": "15000.00",
+        "subtotal": "15000.00",
+        "created_at": "2026-10-21T02:47:23.000000Z",
+        "updated_at": "2026-10-21T02:47:23.000000Z",
         "product": {
-          "id": 5,
-          "name": "Oxygen Concentrator 5L",
-          "slug": "oxygen-concentrator-5l",
-          "brand": "Philips",
-          "category_id": 2,
-          "sku": "OXY-001",
-          "description": "Deskripsi produk...",
-          "specs": "Spesifikasi produk...",
-          "purchase_available": true,
+          "id": 7,
+          "category_id": 8,
+          "name": "Race Product 1",
+          "slug": "race-product-1",
+          "sku": "RACE-001",
+          "description": null,
+          "function": null,
+          "brand": "Test Brand",
+          "model": "Test Model",
+          "specifications": null,
+          "condition": "baru",
+          "purchase_available": false,
+          "sale_price": null,
+          "stock_purchase": null,
           "rental_available": true,
-          "sale_price": "12000000.00",
-          "daily_rental_rate": "150000.00",
-          "weekly_rental_rate": "900000.00",
-          "monthly_rental_rate": "2500000.00",
-          "stock_purchase": 5,
-          "stock_rental": 3,
-          "status": "active",
-          "shipping_owner_delivery": true,
+          "rental_price_daily": "5000.00",
+          "rental_price_weekly": null,
+          "rental_price_monthly": null,
+          "min_rental_days": null,
+          "max_rental_days": null,
+          "shipping_owner_delivery": false,
           "shipping_express": true,
           "shipping_regular": true,
-          "shipping_pickup": true,
-          "created_at": "2026-10-21T07:00:00.000000Z",
-          "updated_at": "2026-10-21T07:00:00.000000Z"
+          "shipping_pickup": false,
+          "status": "active",
+          "created_at": "2026-10-05T08:54:24.000000Z",
+          "updated_at": "2026-10-05T08:54:24.000000Z"
         },
         "rental_item": {
-          "id": 1,
-          "order_item_id": 1,
+          "id": 8,
+          "order_item_id": 9,
           "equipment_unit_id": 7,
-          "start_date": "2026-10-25",
-          "end_date": "2026-11-25",
-          "rental_due_date": "2026-11-25",
+          "start_date": "2026-10-24T00:00:00.000000Z",
+          "end_date": "2026-10-26T00:00:00.000000Z",
+          "rental_due_date": "2026-10-26T00:00:00.000000Z",
           "actual_return_date": null,
           "late_days": 0,
           "late_fee": "0.00",
           "condition_at_return": null,
           "rental_status": "awaiting_ktp_verification",
-          "created_at": "2026-10-21T07:53:14.000000Z",
-          "updated_at": "2026-10-21T07:53:14.000000Z",
+          "created_at": "2026-10-21T02:47:23.000000Z",
+          "updated_at": "2026-10-21T02:47:23.000000Z",
           "equipment_unit": {
             "id": 7,
-            "product_id": 5,
-            "serial_number": "SN-OXY-007",
-            "status": "available",
+            "product_id": 7,
+            "unit_code": "UNIT-RACE-6ac365c0da368",
             "condition": "baik",
+            "status": "available",
             "notes": null,
-            "created_at": "2026-10-21T07:00:00.000000Z",
-            "updated_at": "2026-10-21T07:00:00.000000Z"
+            "created_at": "2026-10-05T08:54:24.000000Z",
+            "updated_at": "2026-10-05T08:54:24.000000Z"
           }
         }
       }
-    ]
+    ],
+    "payment": {
+      "id": 8,
+      "invoice_number": "INV-1792550843-5985",
+      "user_id": 4,
+      "payment_gateway": "midtrans",
+      "gateway_transaction_id": null,
+      "payment_method": null,
+      "amount": "15000.00",
+      "status": "pending",
+      "paid_at": null,
+      "raw_response": null,
+      "created_at": "2026-10-21T02:47:23.000000Z",
+      "updated_at": "2026-10-21T02:47:23.000000Z"
+    }
   }
 }
 ```
+> **Catatan Struktur Order Pembelian (`purchase`):**
+> Pada item pesanan bertipe pembelian (`purchase`), kunci `rental_item` bernilai `null` (karena tidak ada relasi `rentalItem`).
 
-**Response 403 (Bukan Milik User):**
+**Response 403 (Bukan Milik User — `OrderController.php:41`):**
 ```json
 {
   "message": "Anda tidak memiliki akses ke pesanan ini."
@@ -906,7 +954,15 @@
 ---
 
 ### POST `/api/orders/{id}/cancel`
-> Source: `app/Http/Controllers/Api/OrderController.php` + `app/Services/OrderCancellationService.php`
+> **Source Controller:** `app/Http/Controllers/Api/OrderController.php:50-91`  
+> **Source Service:** `app/Services/OrderCancellationService.php:23-56`  
+> **Array Response Controller (`OrderController.php:75-78`):**
+> ```php
+> return response()->json([
+>     'message' => 'Permintaan pembatalan berhasil diproses.',
+>     'data' => new OrderResource($order)
+> ]);
+> ```
 
 **Auth:** `auth:sanctum` (Bearer token wajib)
 
@@ -918,41 +974,43 @@
 ```
 > **`cancellation_reason`**: string, wajib.
 
-**Response 200 (Sukses):**
+**Response 200 (Sukses — keluaran nyata `OrderResource` tanpa eager load relasi):**
 ```json
 {
   "message": "Permintaan pembatalan berhasil diproses.",
   "data": {
-    "id": 1,
-    "user_id": 1,
-    "payment_id": 1,
-    "order_number": "ORD-R-1729500000-123",
+    "id": 8,
+    "user_id": 4,
+    "payment_id": 8,
+    "order_number": "ORD-R-1792550843-799",
     "order_type": "rental",
     "status": "cancelled",
-    "subtotal": "2500000.00",
+    "subtotal": "15000.00",
     "shipping_cost": "0.00",
-    "total": "2500000.00",
+    "total": "15000.00",
     "shipping_method": "express",
-    "address_id": 1,
-    "shipping_recipient_name": "Budi",
-    "shipping_phone": "08123456789",
-    "shipping_full_address": "Jl. Kemerdekaan No 45",
-    "shipping_city": "Jakarta Pusat",
+    "address_id": 5,
+    "shipping_recipient_name": "Amir Hamzah",
+    "shipping_phone": "085894744507",
+    "shipping_full_address": "Jl. Manunggal raya No. 1",
+    "shipping_city": "Jakarta Timur",
     "shipping_province": "DKI Jakarta",
-    "shipping_postal_code": "10110",
-    "cancelled_at": "2026-10-21T08:00:00.000000Z",
-    "cancelled_by": 1,
+    "shipping_postal_code": "13620",
+    "cancelled_at": "2026-10-21T03:00:00.000000Z",
+    "cancelled_by": 4,
     "cancellation_reason": "Berubah pikiran",
-    "created_at": "2026-10-21T07:53:14.000000Z",
-    "updated_at": "2026-10-21T08:00:00.000000Z"
+    "created_at": "2026-10-21T02:47:23.000000Z",
+    "updated_at": "2026-10-21T03:00:00.000000Z"
   }
 }
 ```
-> **Catatan Alur Pembatalan:**
-> - Jika status order adalah `pending_payment`, `paid`, `awaiting_ktp_verification`, atau `confirmed`, status langsung berubah menjadi `cancelled`. Unit rental yang terkait langsung terlepas dan kembali `available`.
-> - Jika status order adalah `processing`, status berubah menjadi `cancellation_requested` (menunggu persetujuan admin).
 
-**Response 403 (Bukan Milik User):**
+> ⚠️ **Catatan Kritis Alur Pembatalan & Peringatan untuk Frontend:**
+> 1. **`equipment_units.status` TIDAK DIUBAH:** Unit tidak disentuh statusnya di tabel `equipment_units` (tetap berstatus semula, mis. `'available'`). Unit kembali bisa dipesan orang lain semata-mata karena fungsi availability (`RentalAvailabilityService::getAvailableUnitsQuery()`) mengecualikan item yang berada di bawah order berstatus `'cancelled'` (`where('status', '!=', 'cancelled')`).
+> 2. **`rental_items.rental_status` TIDAK DIUBAH:** Pada order yang dibatalkan, status `rental_items.rental_status` TIDAK diubah (tetap `'awaiting_ktp_verification'` atau `'confirmed'`). Oleh karena itu, **frontend WAJIB mengacu pada `orders.status === 'cancelled'`** sebagai penentu utama apakah order atau unit rental tersebut sudah dibatalkan, bukan melihat status pada `rental_items`.
+> 3. **Alur Tahap `processing`:** Jika status order saat pembatalan adalah `'processing'`, order tidak langsung batal melainkan berubah menjadi `'cancellation_requested'` (`OrderCancellationService.php:48`) dan menunggu review persetujuan dari admin.
+
+**Response 403 (Bukan Milik User — `OrderController.php:60`):**
 ```json
 {
   "message": "Anda tidak memiliki akses ke pesanan ini."
@@ -960,7 +1018,7 @@
 ```
 
 **Response 422 (Error Validasi / Business Rule):**
-- **Field alasan tidak diisi:**
+- **Field alasan tidak diisi (`OrderController.php:52-54`):**
   ```json
   {
     "message": "The cancellation reason field is required.",
@@ -971,20 +1029,20 @@
     }
   }
   ```
-- **Pesanan pada tahap yang tidak dapat dibatalkan (`shipped`, `active`, `completed`, `cancelled`, `awaiting_return`, `overdue`, `returned`):**
+- **Pesanan pada tahap yang tidak dapat dibatalkan (`shipped`, `active`, `completed`, `cancelled`, `awaiting_return`, `overdue`, `returned`) (`OrderCancellationService.php:25-27`):**
   ```json
   {
     "message": "Pesanan tidak dapat dibatalkan pada tahap ini. Silakan hubungi layanan pelanggan atau ajukan komplain."
   }
   ```
-- **Status pesanan tidak valid untuk pembatalan:**
+- **Status pesanan tidak valid untuk pembatalan (`OrderCancellationService.php:52`):**
   ```json
   {
     "message": "Status pesanan tidak valid untuk pembatalan."
   }
   ```
 
-**Response 500 (Server Error):**
+**Response 500 (Server Error — `OrderController.php:89`):**
 ```json
 {
   "message": "Gagal membatalkan pesanan."
@@ -996,33 +1054,29 @@
 ## Status Enums Reference
 
 ### `orders.status`
-- **Saat Checkout Pertama Dibuat:** selalu `'pending_payment'`.
-- **Nilai Status Order Tipe `purchase`:**
-  - `'pending_payment'`: Menunggu pembayaran via payment gateway.
-  - `'paid'`: Pembayaran berhasil diverifikasi.
-  - `'processing'`: Penjual sedang menyiapkan barang.
-  - `'shipped'`: Barang sedang dalam pengiriman.
-  - `'completed'`: Barang telah diterima pembeli.
-  - `'cancelled'`: Pesanan dibatalkan (oleh user atau admin).
-  - `'cancellation_requested'`: Pembatalan diajukan oleh user saat status `processing` dan menunggu review admin.
-- **Nilai Status Order Tipe `rental`:**
-  - `'pending_payment'`: Menunggu pembayaran via payment gateway.
-  - `'paid'`: Pembayaran berhasil diverifikasi.
-  - `'awaiting_ktp_verification'`: Menunggu review verifikasi KTP penyewa oleh admin.
-  - `'confirmed'`: Pesanan rental terkonfirmasi (KTP disetujui / user sudah verified).
-  - `'active'`: Masa sewa sedang berlangsung (unit sudah di tangan penyewa).
-  - `'awaiting_return'`: Menjelang akhir masa sewa / dalam proses pengembalian unit.
-  - `'overdue'`: Masa sewa telah lewat jatuh tempo dan unit belum dikembalikan.
-  - `'returned'`: Unit telah dikembalikan ke pemilik/gudang.
-  - `'completed'`: Transaksi sewa selesai (unit dicek, denda/kerusakan diselesaikan).
-  - `'cancelled'`: Pesanan dibatalkan (oleh user atau ditolak saat review KTP).
-  - `'cancellation_requested'`: Pembatalan diajukan saat pesanan sedang diproses.
+Daftar seluruh nilai status pesanan beserta **lokasi baris kode (`file:baris`)** yang menetapkan (setter) nilai tersebut:
+
+| Nilai Status | Deskripsi | Lokasi Setter di Kode |
+|---|---|---|
+| `'pending_payment'` | Menunggu pembayaran via payment gateway saat order baru dibuat. | `app/Http/Controllers/Api/CheckoutController.php:210` |
+| `'paid'` | Pembayaran telah lunas diverifikasi payment gateway. | *Belum diimplementasikan (rencana Tahap 10)* — akan di-set oleh Webhook Midtrans setelah notifikasi settlement diterima. |
+| `'awaiting_ktp_verification'` | Pesanan sewa menunggu review KTP penyewa oleh admin. | *Belum diimplementasikan / tidak ada setter di kode produksi*. Saat checkout, order selalu di-create sebagai `'pending_payment'` (`CheckoutController.php:210`), sedangkan yang bernilai `awaiting_ktp_verification` adalah `rental_items.rental_status` (`CheckoutController.php:133`). Setter transisi status order ke tahap ini direncanakan setelah pembayaran sukses di Tahap 10. |
+| `'confirmed'` | Pesanan sewa terkonfirmasi (verifikasi KTP disetujui / user verified). | `app/Http/Controllers/Api/Admin/KtpReviewController.php:55` (saat admin approve KTP user). Manual: `app/Http/Controllers/Api/Admin/OrderController.php:63` (`updateStatus`). |
+| `'processing'` | Penjual sedang memproses/menyiapkan barang. | `app/Http/Controllers/Api/Admin/OrderController.php:95` (saat admin menolak review pengajuan pembatalan). Manual: `app/Http/Controllers/Api/Admin/OrderController.php:63` (`updateStatus`). |
+| `'shipped'` | Barang sedang dalam perjalanan / dikirim kurir. | `app/Http/Controllers/Api/Admin/OrderController.php:63` (manual oleh admin; belum ada integrasi kurir). |
+| `'active'` | Periode sewa sedang aktif berjalan (unit di tangan penyewa). | `app/Http/Controllers/Api/Admin/OrderController.php:63` (manual oleh admin). |
+| `'awaiting_return'` | Menjelang jatuh tempo sewa / proses pengembalian unit. | `app/Http/Controllers/Api/Admin/OrderController.php:63` (manual oleh admin). |
+| `'overdue'` | Masa sewa melewati jatuh tempo tanpa unit dikembalikan. | `app/Http/Controllers/Api/Admin/OrderController.php:63` (manual oleh admin; cron `UpdateOverdueRentals.php` mengupdate `rental_items.rental_status`, bukan `orders.status`). |
+| `'returned'` | Unit sewa telah dikembalikan ke gudang/pemilik. | `app/Http/Controllers/Api/Admin/OrderController.php:63` (manual oleh admin). |
+| `'completed'` | Transaksi selesai (barang diterima untuk beli, atau sewa selesai dicek tanpa tanggungan). | `app/Http/Controllers/Api/Admin/RentalReturnController.php:100` (saat proses pengembalian sewa selesai). Manual: `app/Http/Controllers/Api/Admin/OrderController.php:63` (`updateStatus`). |
+| `'cancelled'` | Pesanan dibatalkan (oleh penyewa/pembeli atau penolakan KTP). | `app/Services/OrderCancellationService.php:30` (pembatalan langsung oleh user), `app/Http/Controllers/Api/Admin/OrderController.php:89` (admin menyetujui pengajuan batal), `app/Http/Controllers/Api/Admin/KtpReviewController.php:98-103` (otomatis batal jika KTP ditolak admin). |
+| `'cancellation_requested'` | Pengajuan pembatalan oleh user saat pesanan sudah masuk status `processing`. | `app/Services/OrderCancellationService.php:48` |
 
 ### `rental_items.rental_status`
-- **Saat Checkout Pertama Dibuat:**
-  - `'confirmed'` jika KTP user saat checkout sudah `'approved'`.
-  - `'awaiting_ktp_verification'` jika KTP user belum `'approved'` (`null`, `'pending'`, atau `'rejected'`). Unit tetap ter-booking di periode sewa tersebut sehingga tidak dapat diambil user lain.
-- **Seluruh Nilai Status yang Valid (PostgreSQL DB constraint):**
+- **Saat Checkout Pertama Dibuat (`CheckoutController.php:133`):**
+  - `'confirmed'` jika status KTP user saat checkout adalah `'approved'`.
+  - `'awaiting_ktp_verification'` jika status KTP user saat checkout **belum approved** (yaitu nilai nyata DB: `'not_submitted'`, `'pending_review'`, atau `'rejected'`). Unit tetap ter-booking di periode tanggal sewa tersebut sehingga tidak dapat disewa pengguna lain.
+- **Seluruh Nilai Status yang Valid (Constraint Database PostgreSQL):**
   - `'awaiting_ktp_verification'`
   - `'confirmed'`
   - `'active'`
