@@ -410,7 +410,83 @@
 
 ## Cart (Tahap 7.3)
 
-_TODO — akan diisi saat Tahap 8.3 frontend cart dimulai._
+> Source: `app/Http/Controllers/Api/CartController.php` + `app/Http/Resources/CartResource.php` + `app/Http/Resources/CartItemResource.php`
+
+### `CartItemResource` — shape
+
+```json
+{
+  "id": 1,
+  "cart_id": 1,
+  "product": { "...ProductResource..." },
+  "type": "rental",
+  "quantity": 1,
+  "rental_start_date": "2026-10-12",
+  "rental_end_date": "2026-10-19",
+  "rental_pricing_tier": "weekly",
+  "rental_price_breakdown": {
+    "tier_used": "weekly",
+    "price_per_unit": 3000000,
+    "days": 8,
+    "total_price": 3000000
+  },
+  "available_units_count": 5
+}
+```
+> **`rental_start_date`**, **`rental_end_date`**, **`rental_pricing_tier`**: format `Y-m-d` atau string enum, nilainya `null` jika `type === 'purchase'`.
+> **`rental_price_breakdown`**, **`available_units_count`**: hanya dikembalikan jika `type === 'rental'`, dihitung secara real-time. Jika `purchase`, key ini absen.
+
+---
+
+### GET `/api/cart`
+
+**Auth:** `auth:sanctum` (Bearer token wajib)
+**Response 200:**
+```json
+{
+  "data": {
+    "id": 1,
+    "items": [
+      { "...CartItemResource..." }
+    ]
+  }
+}
+```
+
+---
+
+### POST `/api/cart/items`
+
+**Auth:** `auth:sanctum` (Bearer token wajib)
+**Request body:**
+```json
+{
+  "product_id": 10,
+  "type": "rental",
+  "quantity": 1,
+  "rental_start_date": "2026-10-12",
+  "rental_end_date": "2026-10-19"
+}
+```
+> `rental_start_date` dan `rental_end_date` (format `Y-m-d`) wajib jika `type` adalah `"rental"`. Jika `"purchase"`, abaikan atau set `null`.
+
+**Response 200 (sukses):**
+```json
+{
+  "message": "Item berhasil ditambahkan ke keranjang."
+}
+```
+
+**Response 422 — type purchase:**
+- `{"message": "Produk tidak tersedia untuk dibeli."}`
+- `{"message": "Stok pembelian tidak mencukupi."}`
+- `{"message": "Total kuantitas di keranjang melebihi stok yang ada."}`
+
+**Response 422 — type rental:**
+- `{"message": "Produk tidak tersedia untuk disewa."}`
+- `{"message": "Durasi sewa minimal adalah {min} hari."}`
+- `{"message": "Durasi sewa maksimal adalah {max} hari."}`
+- `{"message": "Unit tidak mencukupi untuk periode yang dipilih."}` (Exception dari check availability)
 
 ---
 

@@ -117,3 +117,12 @@
 - Halaman demo design system (`src/app/page.tsx`) dihapus dan digantikan homepage di route group `(storefront)`. Link Navbar diperbaiki ke `/produk` dan `/#kategori`.
 **File/struktur utama:** `src/lib/api/{products,categories}.ts`, `src/lib/format.ts`, `src/types/product.ts`, `src/hooks/{useProducts,useCategories,useDebouncedValue}.ts`, `src/components/product/{ProductCard,CategoryCard}.tsx`, `src/components/common/{States,Pagination}.tsx`, `src/app/(storefront)/{page.tsx,produk/page.tsx,kategori/[slug]/page.tsx}`, `public/hero-hospital.jpg`.
 
+## Tahap 8.4 — Product Detail Page
+**Status:** Selesai (branch `feat/tahap-8-4`)
+**Ringkasan:** Halaman detail produk (`/produk/[slug]`) dengan opsi pembelian (Buy) dan penyewaan (Rent). Opsi yang ditampilkan menyesuaikan dengan kapabilitas produk (`purchase_available` dan `rental_available`). Terdapat fitur Date Picker (native html input) untuk memilih tanggal sewa, yang otomatis mengecek ketersediaan unit sewa melalui API `/api/products/{id}/availability`. Integrasi dengan keranjang (`/api/cart/items`) untuk tipe "purchase" maupun "rental".
+**Keputusan penting:** 
+- Date picker sewa menggunakan API Date javascript native (pengganti dependency eksternal seperti `date-fns`) agar payload ringan.
+- Estimasi harga sewa dihitung secara *kasar* di frontend dengan asumsi pengalian `rental_price_daily` dengan jumlah hari penyewaan. Pesan "Harga final dihitung saat checkout" diletakkan agar user mengerti harga bisa berubah sesuai _pricing tier_ di sistem backend.
+- Jika user belum login saat Add to Cart, langsung redirect ke halaman `/login`.
+- Icon untuk notifikasi menyesuaikan update v3 dari lucide-react (seperti `CircleCheck`, `CircleAlert`, dll).
+**File/struktur utama:** `docs/api-contract.md` (Cart APIs), `src/lib/api/cart.ts`, `src/hooks/{useCart.ts,useProductAvailability.ts}`, `src/app/(storefront)/produk/[slug]/page.tsx`.
